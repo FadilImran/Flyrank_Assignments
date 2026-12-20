@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
@@ -38,8 +38,10 @@ class Task:
         self.done = done
 
 class Input(BaseModel):
-    title: str
-    done: bool = False
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, strict=True)
+    done: StrictBool = False
 
 objects = [
     Task(1, "Start Assignment", True),
@@ -77,10 +79,6 @@ async def get_task(id: int, response: Response):
 @app.post("/tasks")
 async def add_task(task: Input, response: Response):
     global next_id
-    if not task or not task.title:
-        response.status_code = status.HTTP_400_BAD_REQUEST
-        return {"error": "Title is missing or empty"}
-
     task_entry = Task(
         next_id,
         task.title,
