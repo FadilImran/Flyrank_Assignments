@@ -46,6 +46,7 @@ objects = [
     Task(2, "Finish Learning FastAPI", False),
     Task(3, "Finish Assignment", False)
 ]
+next_id = max(task.id for task in objects) + 1
 
 @app.get("/")
 async def root():
@@ -75,17 +76,19 @@ async def get_task(id: int, response: Response):
 
 @app.post("/tasks")
 async def add_task(task: Input, response: Response):
+    global next_id
     if not task or not task.title:
         response.status_code = status.HTTP_400_BAD_REQUEST
         return {"error": "Title is missing or empty"}
 
     task_entry = Task(
-        objects[len(objects) - 1].id + 1,
+        next_id,
         task.title,
         False
     )
 
     objects.append(task_entry)
+    next_id += 1
     response.status_code = status.HTTP_201_CREATED
     return task_entry
 
