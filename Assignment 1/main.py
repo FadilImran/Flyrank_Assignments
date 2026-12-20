@@ -43,6 +43,13 @@ class Input(BaseModel):
     title: str = Field(min_length=1, strict=True)
     done: StrictBool = False
 
+class UpdateInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, strict=True)
+    done: StrictBool | None = None
+
+
 objects = [
     Task(1, "Start Assignment", True),
     Task(2, "Finish Learning FastAPI", False),
@@ -99,20 +106,23 @@ async def remove_task(id: int, response: Response):
             return
     
     response.status_code = status.HTTP_404_NOT_FOUND
-    return {"error": "Unknown ID"}
+    return {"error": f"Task {id} not found"}
 
 @app.put("/tasks/{id}")
-async def update_task(id: int, task_entry: Input, response: Response):
-    if not task_entry or not task_entry.title or not isinstance(task_entry.done, bool):
+async def update_task(id: int, task_entry: UpdateInput, response: Response):
+    changes = task_entry.model_dump(exclude_unset=True)
+    if not changes or any(value is None for value in changes.values()):
         response.status_code = status.HTTP_400_BAD_REQUEST
-        return {"error": "Missing Title or invalid status"}
+        return {"error": "Provide a valid title, done status, or both"}
     
     for task in objects:
         if task.id == id:
-            task.setTitle(task_entry.title)
-            task.setDone(task_entry.done)
+            if "title" in changes:
+                task.setTitle(changes["title"])
+            if "done" in changes:
+                task.setDone(changes["done"])
             response.status_code = status.HTTP_200_OK
             return task
         
     response.status_code = status.HTTP_404_NOT_FOUND
-    return {"error": "Unknown ID"}
+    return {"error": f"Task {id} not found"}
