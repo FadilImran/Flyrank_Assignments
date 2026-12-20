@@ -1,8 +1,18 @@
-from fastapi import FastAPI, Response, status
+from fastapi import FastAPI, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"error": exc.errors()[0]["msg"]},
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,14 +64,14 @@ async def get_tasks():
     return objects
 
 @app.get("/tasks/{id}")
-async def get_task(id, response: Response):
+async def get_task(id: int, response: Response):
     for task in objects:
-        if task.id == int(id):
+        if task.id == id:
             response.status_code = status.HTTP_200_OK
             return task
     
     response.status_code = status.HTTP_404_NOT_FOUND
-    return {"error": f"Task {int(id)} not found"}
+    return {"error": f"Task {id} not found"}
 
 @app.post("/tasks")
 async def add_task(task: Input, response: Response):
@@ -80,9 +90,9 @@ async def add_task(task: Input, response: Response):
     return task_entry
 
 @app.delete("/tasks/{id}")
-async def remove_task(id, response: Response):
+async def remove_task(id: int, response: Response):
     for task in objects:
-        if task.id == int(id):
+        if task.id == id:
             objects.remove(task)
             response.status_code = status.HTTP_204_NO_CONTENT
             return
@@ -91,13 +101,13 @@ async def remove_task(id, response: Response):
     return {"error": "Unknown ID"}
 
 @app.put("/tasks/{id}")
-async def update_task(id, task_entry: Input, response: Response):
+async def update_task(id: int, task_entry: Input, response: Response):
     if not task_entry or not task_entry.title or not isinstance(task_entry.done, bool):
         response.status_code = status.HTTP_400_BAD_REQUEST
         return {"error": "Missing Title or invalid status"}
     
     for task in objects:
-        if task.id == int(id):
+        if task.id == id:
             task.setTitle(task_entry.title)
             task.setDone(task_entry.done)
             response.status_code = status.HTTP_200_OK
