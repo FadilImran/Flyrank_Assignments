@@ -57,7 +57,7 @@ objects = [
 ]
 next_id = max(task.id for task in objects) + 1
 
-@app.get("/")
+@app.get("/", description="Returns the API name, version, and endpoints.")
 async def root():
     return {
         "name": "Task API",
@@ -65,15 +65,15 @@ async def root():
         "endpoints": ["/tasks"]
     }
 
-@app.get("/health")
+@app.get("/health", description="Checks whether the server is running.")
 async def health():
     return {"status":"ok"}
 
-@app.get("/tasks")
+@app.get("/tasks", description="Lists all tasks.")
 async def get_tasks():
     return objects
 
-@app.get("/tasks/{id}")
+@app.get("/tasks/{id}", description="Finds a task by ID.")
 async def get_task(id: int, response: Response):
     for task in objects:
         if task.id == id:
@@ -83,7 +83,7 @@ async def get_task(id: int, response: Response):
     response.status_code = status.HTTP_404_NOT_FOUND
     return {"error": f"Task {id} not found"}
 
-@app.post("/tasks")
+@app.post("/tasks", status_code=201, description="Creates a new task.")
 async def add_task(task: Input, response: Response):
     global next_id
     task_entry = Task(
@@ -97,18 +97,16 @@ async def add_task(task: Input, response: Response):
     response.status_code = status.HTTP_201_CREATED
     return task_entry
 
-@app.delete("/tasks/{id}")
+@app.delete("/tasks/{id}", status_code=204, response_class=Response, description="Deletes a task by ID.")
 async def remove_task(id: int, response: Response):
     for task in objects:
         if task.id == id:
             objects.remove(task)
-            response.status_code = status.HTTP_204_NO_CONTENT
-            return
+            return Response(status_code=status.HTTP_204_NO_CONTENT)
     
-    response.status_code = status.HTTP_404_NOT_FOUND
-    return {"error": f"Task {id} not found"}
+    return JSONResponse(status_code=404, content={"error": f"Task {id} not found"})
 
-@app.put("/tasks/{id}")
+@app.put("/tasks/{id}", description="Updates a task title, completion status, or both.")
 async def update_task(id: int, task_entry: UpdateInput, response: Response):
     changes = task_entry.model_dump(exclude_unset=True)
     if not changes or any(value is None for value in changes.values()):
