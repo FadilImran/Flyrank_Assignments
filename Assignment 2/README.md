@@ -1,0 +1,61 @@
+﻿# Assignment 2 - Task API with SQLite
+
+This assignment extends the FastAPI CRUD API from Assignment 1 by migrating task storage to SQLite. SQLite is a lightweight, file-based database supported directly by Python's `sqlite3` module and requires no separate database server.
+
+## Progress
+
+- [x] Stage 0 - Create the SQLite database and seed example tasks
+- [ ] Stage 1 - Read tasks from the database
+- [ ] Stage 2 - Insert new tasks into the database
+- [ ] Stage 3 - Update and delete tasks with SQL
+- [ ] Stage 4 - Explore SQLite queries
+- [ ] Stage 5 - Complete database documentation
+
+At Stage 0, application startup creates `tasks.db` in the working directory, creates the `tasks` table if needed, and inserts three example tasks if the table is empty. The API endpoints currently use the in-memory task list. Database-backed CRUD will be implemented in later stages.
+
+## Run locally
+
+From the `Assignment 2` directory, using Python 3.10 or newer:
+
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --reload
+```
+
+Open [Swagger UI](http://localhost:8000/docs) to explore the API.
+
+## Database schema
+
+| Column | SQLite type | Description |
+| --- | --- | --- |
+| `id` | INTEGER | Auto-incrementing primary key |
+| `title` | TEXT | Required task title |
+| `done` | INTEGER | Completion status (0 or 1), defaults to 0 |
+
+## Verify database initialization
+
+With Python 3.12 or newer, open the database from the project directory:
+
+```bash
+python -m sqlite3 tasks.db
+```
+
+Run the following query to see the seeded tasks:
+
+```sql
+SELECT * FROM tasks;
+```
+
+Restart the application and run the query again. The three example tasks should appear only once.
+
+## API endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/` | API information |
+| GET | `/health` | Health check |
+| GET | `/tasks` | List tasks |
+| GET | `/tasks/{id}` | Retrieve a task |
+| POST | `/tasks` | Create a task |
+| PUT | `/tasks/{id}` | Update a task |
+| DELETE | `/tasks/{id}` | Delete a task |
