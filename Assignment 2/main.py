@@ -3,13 +3,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from fastapi.middleware.cors import CORSMiddleware
-from database import open_connection, initialize_database, close_connection
+from database import open_connection, initialize_database, read_task, read_tasks, close_connection
 
 app = FastAPI()
 
 connection, cursor = open_connection()
 initialize_database(connection=connection, cursor=cursor)
-close_connection(connection=connection)
+
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
@@ -75,14 +75,14 @@ async def health():
 
 @app.get("/tasks", description="Lists all tasks.")
 async def get_tasks():
-    return objects
+    return read_tasks(cursor=cursor)
 
 @app.get("/tasks/{id}", description="Finds a task by ID.")
 async def get_task(id: int, response: Response):
-    for task in objects:
-        if task.id == id:
-            response.status_code = status.HTTP_200_OK
-            return task
+    task = read_task(cursor=cursor, id=id)
+    if task is not None:
+        response.status_code = status.HTTP_200_OK
+        return task
     
     response.status_code = status.HTTP_404_NOT_FOUND
     return {"error": f"Task {id} not found"}
@@ -128,3 +128,5 @@ async def update_task(id: int, task_entry: UpdateInput, response: Response):
         
     response.status_code = status.HTTP_404_NOT_FOUND
     return {"error": f"Task {id} not found"}
+
+close_connection(connection=connection)

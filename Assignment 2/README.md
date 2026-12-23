@@ -1,17 +1,17 @@
-﻿# Assignment 2 - Task API with SQLite
+# Assignment 2 - Task API with SQLite
 
 This assignment extends the FastAPI CRUD API from Assignment 1 by migrating task storage to SQLite. SQLite is a lightweight, file-based database supported directly by Python's `sqlite3` module and requires no separate database server.
 
 ## Progress
 
 - [x] Stage 0 - Create the SQLite database and seed example tasks
-- [ ] Stage 1 - Read tasks from the database
+- [x] Stage 1 - Read tasks from the database
 - [ ] Stage 2 - Insert new tasks into the database
 - [ ] Stage 3 - Update and delete tasks with SQL
 - [ ] Stage 4 - Explore SQLite queries
 - [ ] Stage 5 - Complete database documentation
 
-At Stage 0, application startup creates `tasks.db` in the working directory, creates the `tasks` table if needed, and inserts three example tasks if the table is empty. The API endpoints currently use the in-memory task list. Database-backed CRUD will be implemented in later stages.
+Application startup creates `tasks.db` in the working directory, creates the `tasks` table if needed, and inserts three example tasks if the table is empty. The GET endpoints now read from SQLite and return task objects with boolean completion values. Unknown task IDs return HTTP 404. Create, update, and delete still use the in-memory task list until the next stages.
 
 ## Run locally
 

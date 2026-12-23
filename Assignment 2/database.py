@@ -31,5 +31,32 @@ def initialize_database(connection, cursor):
     if not has_tasks:
         cursor.executemany(insert_examples_query, example_tasks)
 
+def read_tasks(cursor):
+    query = "SELECT id, title, done FROM tasks"
+    cursor.execute(query)
+    tasks = [
+        {
+            "id": task[0],
+            "title": task[1],
+            "done": bool(task[2])
+        } for task in cursor.fetchall()
+    ]
+
+    return tasks
+
+def read_task(cursor, id):
+    query = "SELECT id, title, done FROM tasks WHERE id = ?"
+    cursor.execute(query, (id,))
+    task = cursor.fetchone()
+
+    if task is None:
+        return None
+
+    return {
+        "id": task[0],
+        "title": task[1],
+        "done": bool(task[2])
+    }
+
 def close_connection(connection):
     connection.commit()
