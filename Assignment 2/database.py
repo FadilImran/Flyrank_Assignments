@@ -58,5 +58,16 @@ def read_task(cursor, id):
         "done": bool(task[2])
     }
 
+def write_task(connection, cursor, task):
+    query = "INSERT INTO tasks (title, done) VALUES (?,?)"
+    cursor.execute(query, (task.title, task.done))
+    connection.commit()
+
+    id = cursor.lastrowid
+
+    created_task = read_task(cursor=cursor, id=id)
+
+    return created_task
+
 def close_connection(connection):
     connection.commit()

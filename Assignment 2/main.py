@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from fastapi.middleware.cors import CORSMiddleware
-from database import open_connection, initialize_database, read_task, read_tasks, close_connection
+from database import open_connection, initialize_database, read_task, read_tasks, write_task, close_connection
 
 app = FastAPI()
 
@@ -89,15 +89,7 @@ async def get_task(id: int, response: Response):
 
 @app.post("/tasks", status_code=201, description="Creates a new task.")
 async def add_task(task: Input, response: Response):
-    global next_id
-    task_entry = Task(
-        next_id,
-        task.title,
-        False
-    )
-
-    objects.append(task_entry)
-    next_id += 1
+    task_entry = write_task(connection=connection, cursor=cursor, task=task)
     response.status_code = status.HTTP_201_CREATED
     return task_entry
 
