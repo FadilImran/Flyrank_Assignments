@@ -3,7 +3,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from fastapi.middleware.cors import CORSMiddleware
-from database import open_connection, initialize_database, read_task, read_tasks, write_task, close_connection
+from database import (
+    open_connection, initialize_database, read_task, read_tasks,
+    write_task, update_task as update_database_task, delete_task, close_connection
+)
 
 app = FastAPI()
 
@@ -26,21 +29,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-class Task:
-    def __init__(self, id, title, done):
-        self.id = id
-        self.title = title
-        self.done = done
-    
-    def __repr__(self):
-        return f"Task Id: {self.id} ---- Title:{self.title} ---- Done ?: {self.done}"
-    
-    def setTitle(self, title: str):
-        self.title = title
-    
-    def setDone(self, done: bool):
-        self.done = done
-
 class Input(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -53,13 +41,6 @@ class UpdateInput(BaseModel):
     title: str | None = Field(default=None, min_length=1, strict=True)
     done: StrictBool | None = None
 
-
-objects = [
-    Task(1, "Start Assignment", True),
-    Task(2, "Finish Learning FastAPI", False),
-    Task(3, "Finish Assignment", False)
-]
-next_id = max(task.id for task in objects) + 1
 
 @app.get("/", description="Returns the API name, version, and endpoints.")
 async def root():
@@ -95,11 +76,10 @@ async def add_task(task: Input, response: Response):
 
 @app.delete("/tasks/{id}", status_code=204, response_class=Response, description="Deletes a task by ID.")
 async def remove_task(id: int, response: Response):
-    for task in objects:
-        if task.id == id:
-            objects.remove(task)
-            return Response(status_code=status.HTTP_204_NO_CONTENT)
-    
+    deleted = delete_task(connection=connection, cursor=cursor, id=id)
+    if deleted:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
     return JSONResponse(status_code=404, content={"error": f"Task {id} not found"})
 
 @app.put("/tasks/{id}", description="Updates a task title, completion status, or both.")
@@ -109,15 +89,11 @@ async def update_task(id: int, task_entry: UpdateInput, response: Response):
         response.status_code = status.HTTP_400_BAD_REQUEST
         return {"error": "Provide a valid title, done status, or both"}
     
-    for task in objects:
-        if task.id == id:
-            if "title" in changes:
-                task.setTitle(changes["title"])
-            if "done" in changes:
-                task.setDone(changes["done"])
-            response.status_code = status.HTTP_200_OK
-            return task
-        
+    task = update_database_task(connection=connection, cursor=cursor, id=id, changes=changes)
+    if task is not None:
+        response.status_code = status.HTTP_200_OK
+        return task
+
     response.status_code = status.HTTP_404_NOT_FOUND
     return {"error": f"Task {id} not found"}
 

@@ -7,11 +7,11 @@ This assignment extends the FastAPI CRUD API from Assignment 1 by migrating task
 - [x] Stage 0 - Create the SQLite database and seed example tasks
 - [x] Stage 1 - Read tasks from the database
 - [x] Stage 2 - Insert new tasks into the database
-- [ ] Stage 3 - Update and delete tasks with SQL
+- [x] Stage 3 - Update and delete tasks with SQL
 - [ ] Stage 4 - Explore SQLite queries
 - [ ] Stage 5 - Complete database documentation
 
-Application startup creates `tasks.db` in the working directory, creates the `tasks` table if needed, and inserts three example tasks if the table is empty. The GET endpoints now read from SQLite and return task objects with boolean completion values. Unknown task IDs return HTTP 404. POST /tasks inserts a row into SQLite, commits the transaction, and returns the created task with its generated ID. Invalid requests return HTTP 400. Created tasks persist across application restarts. Update and delete still use the in-memory task list until Stage 3.
+Application startup creates `tasks.db` in the working directory, creates the `tasks` table if needed, and inserts three example tasks if the table is empty. The GET endpoints now read from SQLite and return task objects with boolean completion values. Unknown task IDs return HTTP 404. POST /tasks inserts a row into SQLite, commits the transaction, and returns the created task with its generated ID. Invalid requests return HTTP 400. Created tasks persist across application restarts. PUT /tasks/{id} updates one or both task fields using SQL, preserving omitted fields. DELETE /tasks/{id} removes the row and returns HTTP 204. All CRUD operations now use SQLite, and updates and deletions persist across restarts.
 
 ## Run locally
 

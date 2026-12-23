@@ -69,5 +69,25 @@ def write_task(connection, cursor, task):
 
     return created_task
 
+def update_task(connection, cursor, id, changes):
+    query = """
+        UPDATE tasks
+        SET title = COALESCE(?, title), done = COALESCE(?, done)
+        WHERE id = ?
+    """
+    with connection:
+        cursor.execute(query, (changes.get("title"), changes.get("done"), id))
+        if cursor.rowcount == 0:
+            return None
+
+        return read_task(cursor=cursor, id=id)
+
+
+def delete_task(connection, cursor, id):
+    query = "DELETE FROM tasks WHERE id = ?"
+    with connection:
+        cursor.execute(query, (id,))
+        return cursor.rowcount > 0
+
 def close_connection(connection):
     connection.commit()
