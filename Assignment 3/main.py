@@ -66,7 +66,7 @@ async def get_task(id: int, response: Response):
         return task
     
     response.status_code = status.HTTP_404_NOT_FOUND
-    return {"error": f"Task {id} not found"}
+    return {"error": "Task not found"}
 
 @app.post("/tasks", status_code=201, description="Creates a new task.")
 async def add_task(task: Input, response: Response):

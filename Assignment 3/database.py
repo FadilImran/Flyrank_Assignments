@@ -52,7 +52,7 @@ def read_tasks(cursor):
     return tasks
 
 def read_task(cursor, id):
-    query = "SELECT id, title, done FROM tasks WHERE id = ?"
+    query = "SELECT id, title, done FROM tasks WHERE id = %s"
     cursor.execute(query, (id,))
     task = cursor.fetchone()
 
