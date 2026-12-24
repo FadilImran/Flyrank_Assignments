@@ -1,7 +1,12 @@
-import sqlite3
+import os
+
+import psycopg
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def open_connection():
-    connection = sqlite3.connect("tasks.db")
+    connection = psycopg.connect(os.environ["DATABASE_URL"])
     cursor = connection.cursor()
 
     return connection, cursor
@@ -9,9 +14,9 @@ def open_connection():
 def initialize_database(connection, cursor):
     create_table_query = """
     CREATE TABLE IF NOT EXISTS tasks (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id SERIAL PRIMARY KEY,
         title TEXT NOT NULL,
-        done INTEGER DEFAULT 0
+        done BOOLEAN DEFAULT FALSE
     )
     """
     cursor.execute(create_table_query)
@@ -22,7 +27,7 @@ def initialize_database(connection, cursor):
         ("Finish Assignment", False)
     ]
 
-    insert_examples_query = "INSERT INTO tasks (title, done) VALUES (?, ?)"
+    insert_examples_query = "INSERT INTO tasks (title, done) VALUES (%s, %s)"
     get_all_records_query = "SELECT EXISTS(SELECT 1 FROM tasks)"
 
     cursor.execute(get_all_records_query)
@@ -30,6 +35,8 @@ def initialize_database(connection, cursor):
 
     if not has_tasks:
         cursor.executemany(insert_examples_query, example_tasks)
+
+    connection.commit()
 
 def read_tasks(cursor):
     query = "SELECT id, title, done FROM tasks"
