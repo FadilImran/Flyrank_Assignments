@@ -6,12 +6,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 def open_connection():
-    connection = psycopg.connect(os.environ["DATABASE_URL"])
+    connection = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True)
     cursor = connection.cursor()
 
     return connection, cursor
 
 def initialize_database(connection, cursor):
+    with connection.transaction():
+        _create_and_seed_tasks(cursor)
+
+
+def _create_and_seed_tasks(cursor):
     create_table_query = """
     CREATE TABLE IF NOT EXISTS tasks (
         id SERIAL PRIMARY KEY,
@@ -36,26 +41,19 @@ def initialize_database(connection, cursor):
     if not has_tasks:
         cursor.executemany(insert_examples_query, example_tasks)
 
-    connection.commit()
 
 def read_tasks(cursor):
     query = "SELECT id, title, done FROM tasks"
     cursor.execute(query)
-    tasks = [
-        {
-            "id": task[0],
-            "title": task[1],
-            "done": bool(task[2])
-        } for task in cursor.fetchall()
-    ]
-
-    return tasks
+    return [_task_from_row(row) for row in cursor.fetchall()]
 
 def read_task(cursor, id):
     query = "SELECT id, title, done FROM tasks WHERE id = %s"
     cursor.execute(query, (id,))
-    task = cursor.fetchone()
+    return _task_from_row(cursor.fetchone())
 
+
+def _task_from_row(task):
     if task is None:
         return None
 
@@ -66,35 +64,28 @@ def read_task(cursor, id):
     }
 
 def write_task(connection, cursor, task):
-    query = "INSERT INTO tasks (title, done) VALUES (?,?)"
+    query = """
+        INSERT INTO tasks (title, done) VALUES (%s, %s)
+        RETURNING id, title, done
+    """
     cursor.execute(query, (task.title, task.done))
-    connection.commit()
-
-    id = cursor.lastrowid
-
-    created_task = read_task(cursor=cursor, id=id)
-
-    return created_task
+    return _task_from_row(cursor.fetchone())
 
 def update_task(connection, cursor, id, changes):
     query = """
         UPDATE tasks
-        SET title = COALESCE(?, title), done = COALESCE(?, done)
-        WHERE id = ?
+        SET title = COALESCE(%s, title), done = COALESCE(%s, done)
+        WHERE id = %s
+        RETURNING id, title, done
     """
-    with connection:
-        cursor.execute(query, (changes.get("title"), changes.get("done"), id))
-        if cursor.rowcount == 0:
-            return None
-
-        return read_task(cursor=cursor, id=id)
+    cursor.execute(query, (changes.get("title"), changes.get("done"), id))
+    return _task_from_row(cursor.fetchone())
 
 
 def delete_task(connection, cursor, id):
-    query = "DELETE FROM tasks WHERE id = ?"
-    with connection:
-        cursor.execute(query, (id,))
-        return cursor.rowcount > 0
+    query = "DELETE FROM tasks WHERE id = %s"
+    cursor.execute(query, (id,))
+    return cursor.rowcount > 0
 
 def close_connection(connection):
     connection.commit()
