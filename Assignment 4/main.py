@@ -10,15 +10,24 @@ from database import (
 )
 
 from dotenv import load_dotenv
-from supabase import create_client
+from supabase import ClientOptions, create_client
+from supabase_auth.errors import AuthApiError, AuthRetryableError, AuthWeakPasswordError
 
 app = FastAPI()
 load_dotenv()
 
-supabase = create_client(
-    os.environ["SUPABASE_URL"],
-    os.environ["SUPABASE_KEY"],
-)
+supabase_url = os.environ["SUPABASE_URL"]
+supabase_key = os.environ["SUPABASE_KEY"]
+
+
+def create_auth_client():
+    # Each request gets its own session so users cannot share login state.
+    return create_client(
+        supabase_url,
+        supabase_key,
+        options=ClientOptions(auto_refresh_token=False, persist_session=False),
+    )
+
 
 connection, cursor = open_connection()
 initialize_database(connection=connection, cursor=cursor)
@@ -38,6 +47,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+class AuthInput(BaseModel):
+    email: str = Field(min_length=1)
+    password: str = Field(min_length=1)
 
 class Input(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -63,6 +76,48 @@ async def root():
 @app.get("/health", description="Checks whether the server is running.")
 async def health():
     return {"status":"ok"}
+
+@app.exception_handler(AuthApiError)
+async def auth_error(request: Request, exc: AuthApiError):
+    if exc.code == "invalid_credentials":
+        return JSONResponse(status_code=401, content={"error": "Invalid login credentials"})
+    if exc.status == 429:
+        return JSONResponse(status_code=429, content={"error": "Too many requests"})
+    if exc.status >= 500:
+        return auth_unavailable()
+    return JSONResponse(status_code=400, content={"error": exc.message})
+
+
+def auth_unavailable():
+    return JSONResponse(status_code=503, content={"error": "Authentication service unavailable"})
+
+
+@app.exception_handler(AuthRetryableError)
+async def auth_retry_error(request: Request, exc: AuthRetryableError):
+    return auth_unavailable()
+
+
+@app.post("/auth/signup", status_code=201, description="Sign up user")
+def sign_up(credentials: AuthInput):
+    try:
+        result = create_auth_client().auth.sign_up(credentials.model_dump())
+    except AuthWeakPasswordError:
+        return JSONResponse(status_code=400, content={"error": "Password is too weak"})
+
+    return result.user
+
+
+@app.post("/auth/login", description="Logs user in")
+def log_in(credentials: AuthInput):
+    result = create_auth_client().auth.sign_in_with_password(credentials.model_dump())
+    if result.session is None:
+        return auth_unavailable()
+
+    return {
+        "access_token": result.session.access_token,
+        "refresh_token": result.session.refresh_token,
+    }
+
 
 @app.get("/tasks", description="Lists all tasks.")
 async def get_tasks():
