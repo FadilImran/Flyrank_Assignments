@@ -32,6 +32,13 @@ def create_auth_client():
 connection, cursor = open_connection()
 initialize_database(connection=connection, cursor=cursor)
 
+def auth_unavailable():
+    return JSONResponse(status_code=503, content={"error": "Authentication service unavailable"})
+
+
+@app.exception_handler(AuthRetryableError)
+async def auth_retry_error(request: Request, exc: AuthRetryableError):
+    return auth_unavailable()
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
@@ -39,6 +46,16 @@ async def validation_error(request: Request, exc: RequestValidationError):
         status_code=status.HTTP_400_BAD_REQUEST,
         content={"error": exc.errors()[0]["msg"]},
     )
+
+@app.exception_handler(AuthApiError)
+async def auth_error(request: Request, exc: AuthApiError):
+    if exc.code == "invalid_credentials":
+        return JSONResponse(status_code=401, content={"error": "Invalid login credentials"})
+    if exc.status == 429:
+        return JSONResponse(status_code=429, content={"error": "Too many requests"})
+    if exc.status >= 500:
+        return auth_unavailable()
+    return JSONResponse(status_code=400, content={"error": exc.message})
 
 app.add_middleware(
     CORSMiddleware,
@@ -77,26 +94,6 @@ async def root():
 async def health():
     return {"status":"ok"}
 
-@app.exception_handler(AuthApiError)
-async def auth_error(request: Request, exc: AuthApiError):
-    if exc.code == "invalid_credentials":
-        return JSONResponse(status_code=401, content={"error": "Invalid login credentials"})
-    if exc.status == 429:
-        return JSONResponse(status_code=429, content={"error": "Too many requests"})
-    if exc.status >= 500:
-        return auth_unavailable()
-    return JSONResponse(status_code=400, content={"error": exc.message})
-
-
-def auth_unavailable():
-    return JSONResponse(status_code=503, content={"error": "Authentication service unavailable"})
-
-
-@app.exception_handler(AuthRetryableError)
-async def auth_retry_error(request: Request, exc: AuthRetryableError):
-    return auth_unavailable()
-
-
 @app.post("/auth/signup", status_code=201, description="Sign up user")
 def sign_up(credentials: AuthInput):
     try:
@@ -105,7 +102,6 @@ def sign_up(credentials: AuthInput):
         return JSONResponse(status_code=400, content={"error": "Password is too weak"})
 
     return result.user
-
 
 @app.post("/auth/login", description="Logs user in")
 def log_in(credentials: AuthInput):
@@ -118,6 +114,26 @@ def log_in(credentials: AuthInput):
         "refresh_token": result.session.refresh_token,
     }
 
+@app.get("/public/info", description="returns welcome message")
+def get_message(response: Response):
+    response.status_code = status.HTTP_200_OK
+    return {
+        "message": "Welcome stranger! This info is public."
+    }
+
+@app.get("/protected/profile", description="Returns profile of user")
+def get_profile(request: Request ,response: Response):
+    auth_header = request.headers.get("Authorization", "")
+    parts = auth_header.split()
+
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return JSONResponse(
+            status_code=401,
+            content={"error": "Access token required"}
+        )
+
+    token = parts[1]
+    return {"message": "Access Token Received"}
 
 @app.get("/tasks", description="Lists all tasks.")
 async def get_tasks():
