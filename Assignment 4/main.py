@@ -122,7 +122,7 @@ def get_message(response: Response):
     }
 
 @app.get("/protected/profile", description="Returns profile of user")
-def get_profile(request: Request ,response: Response):
+def get_profile(request: Request):
     auth_header = request.headers.get("Authorization", "")
     parts = auth_header.split()
 
@@ -133,7 +133,24 @@ def get_profile(request: Request ,response: Response):
         )
 
     token = parts[1]
-    return {"message": "Access Token Received"}
+
+    try:
+        result = create_auth_client().auth.get_user(token)
+    except AuthApiError as exc:
+        if exc.status in (400, 401, 403):
+            return JSONResponse(
+                status_code=401,
+                content={"error": "Invalid or expired token"},
+            )
+        raise
+
+    user = result.user
+    return {
+        "id": user.id,
+        "email": user.email,
+        "created_at": user.created_at,
+    }
+    
 
 @app.get("/tasks", description="Lists all tasks.")
 async def get_tasks():
