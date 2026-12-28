@@ -1,4 +1,4 @@
-﻿# Assignment 4 — Supabase Auth with FastAPI
+# Assignment 4 — Supabase Auth with FastAPI
 
 This API uses Supabase Auth for signup, login, token verification, and logout. The task routes use PostgreSQL and remain public. A shared FastAPI dependency verifies bearer tokens for the profile, dashboard, and logout routes.
 
@@ -6,14 +6,16 @@ This API uses Supabase Auth for signup, login, token verification, and logout. T
 
 Install Docker Desktop with Docker Compose and create a Supabase project with email and password authentication enabled. For immediate login after signup, turn off **Confirm email** in the practice project's email provider settings.
 
-From the repository root in PowerShell:
+In PowerShell, clone the repository and create your local configuration. If you already have a clone, start at the repository root and skip the first two commands.
 
 ```powershell
+git clone https://github.com/FadilImran/Flyrank_Assignments.git flyrank-assignments
+cd flyrank-assignments
 cd "Assignment 4"
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Edit `.env` before starting the stack.
+Open `.env` and fill in the first three settings below. Find the project URL and public key in the Supabase project dashboard. Use the base URL without a `/rest/v1` suffix.
 
 | Variable | Value |
 | --- | --- |
@@ -21,7 +23,6 @@ Edit `.env` before starting the stack.
 | `SUPABASE_KEY` | Project's publishable or anon key |
 | `POSTGRES_PASSWORD` | Local database password. Use a random alphanumeric value so it fits the connection URL. |
 | `DATABASE_URL` | For running Python outside Docker. Compose supplies its own URL using the host `db`. |
-| `PORT` | The example uses 3000. Compose publishes port 3000 directly in `compose.yaml`. |
 
 Keep real credentials in the Git-ignored `.env`. Start the API and database with:
 
@@ -29,7 +30,19 @@ Keep real credentials in the Git-ignored `.env`. Start the API and database with
 docker compose up -d --build --wait
 ```
 
-Check [server health](http://localhost:3000/health) and open [Swagger UI](http://localhost:3000/docs).
+Open [Swagger UI](http://localhost:3000/docs). The default host port is 3000. If it is busy, change the host side of the port mapping in `compose.yaml` (for example, `"3001:3000"`) and use that port in the URLs below.
+
+## Check the running API
+
+Run these PowerShell commands before logging in:
+
+```powershell
+curl.exe -i http://localhost:3000/health
+curl.exe -i http://localhost:3000/public/info
+curl.exe -i http://localhost:3000/protected/profile
+```
+
+Expect `200` with `{"status":"ok"}`, `200` with a welcome message, and `401` with `{"error":"Access token required"}`, respectively. If startup fails, check `docker compose logs --tail 30 api db`. Run `docker compose down` when finished to stop the stack and keep the local PostgreSQL volume.
 
 ## Authentication endpoints
 
