@@ -1,82 +1,55 @@
-﻿# Assignment 3 — Task API with FastAPI and PostgreSQL
+﻿# Assignment 4 — Supabase Auth with FastAPI
 
-Create tasks, edit their titles, mark them complete, and delete them through a JSON API. Docker Compose starts FastAPI and PostgreSQL 17 together. The API waits for PostgreSQL to accept connections, creates the tasks table, and adds three examples if the table is empty.
+This API uses Supabase Auth for signup, login, token verification, and logout. The task routes use PostgreSQL and remain public. A shared FastAPI dependency verifies bearer tokens for the profile, dashboard, and logout routes.
 
-## Run in PowerShell
+## Run locally
 
-Start Docker Desktop with Linux containers enabled. Make sure port 3000 is free. From a fresh terminal, run the following commands once:
+Install Docker Desktop with Docker Compose and create a Supabase project with email and password authentication enabled. For immediate login after signup, turn off **Confirm email** in the practice project's email provider settings.
+
+From the repository root in PowerShell:
 
 ```powershell
-git clone https://github.com/FadilImran/Flyrank_Assignments.git
-cd "Flyrank_Assignments/Assignment 3"
+cd "Assignment 4"
 Copy-Item .env.example .env
 ```
 
-In `.env`, replace `your_password` with a local development password. Use letters and digits so it works directly in the connection URL. Keep this file private.
+Edit `.env` before starting the stack.
 
-| Variable | Where it applies |
+| Variable | Value |
 | --- | --- |
-| `POSTGRES_PASSWORD` | Compose uses this to initialize the database and build the API connection URL. Set it before the first start. |
-| `DATABASE_URL` | For Python running outside Docker, use the URL in `.env.example` with your local database password. Compose supplies its own URL targeting `db:5432`. |
+| `SUPABASE_URL` | Project URL, such as `https://your-project-ref.supabase.co` |
+| `SUPABASE_KEY` | Project's publishable or anon key |
+| `POSTGRES_PASSWORD` | Local database password. Use a random alphanumeric value so it fits the connection URL. |
+| `DATABASE_URL` | For running Python outside Docker. Compose supplies its own URL using the host `db`. |
+| `PORT` | The example uses 3000. Compose publishes port 3000 directly in `compose.yaml`. |
 
-From the Assignment 3 folder, start the stack with:
-
-```powershell
-docker compose up
-```
-
-Once Uvicorn starts, open [Swagger UI](http://localhost:3000/docs) or run the following check in another terminal.
-
-## Example response on a fresh database
+Keep real credentials in the Git-ignored `.env`. Start the API and database with:
 
 ```powershell
-curl.exe -i http://localhost:3000/tasks
+docker compose up -d --build --wait
 ```
 
-```http
-HTTP/1.1 200 OK
-date: Thu, 24 Dec 2026 17:40:48 GMT
-server: uvicorn
-content-length: 155
-content-type: application/json
-vary: Origin
+Check [server health](http://localhost:3000/health) and open [Swagger UI](http://localhost:3000/docs).
 
-[{"id":1,"title":"Start Assignment","done":true},{"id":2,"title":"Finish Learning FastAPI","done":false},{"id":3,"title":"Finish Assignment","done":false}]
-```
+## Authentication endpoints
 
-## Endpoints
+| Method | Path | Bearer token | Success |
+| --- | --- | --- | --- |
+| POST | `/auth/signup` | No | 201 with user details |
+| POST | `/auth/login` | No | 200 with access and refresh tokens |
+| GET | `/public/info` | No | 200 with a welcome message |
+| GET | `/protected/profile` | Yes | 200 with ID, email, and creation date |
+| GET | `/protected/dashboard` | Yes | 200 with a personalized greeting |
+| POST | `/auth/logout` | Yes | 204 with an empty body |
 
-| Method | Path | Request and result |
-| --- | --- | --- |
-| GET | `/` | 200 — API name, version, and endpoints |
-| GET | `/health` | 200 — API status |
-| GET | `/tasks` | 200 — all tasks |
-| GET | `/tasks/{id}` | 200 — one task, or 404 if missing |
-| POST | `/tasks` | 201 — creates a task from `{"title":"Read the docs"}`. Optional `done` defaults to false. |
-| PUT | `/tasks/{id}` | 200 — updates the title, completion status, or both. Send `{"done":true}` to mark a task complete. Returns 404 if missing. |
-| DELETE | `/tasks/{id}` | 204 — empty response, or 404 if missing |
+## Test in Swagger UI
 
-Invalid input returns 400. Titles must contain at least one non-whitespace character.
+1. Expand **POST /auth/signup**, click **Try it out**, enter your email and password in the JSON body, and click **Execute**. Confirm your email if the project requires it.
+2. Run **POST /auth/login** with the same credentials and copy the `access_token` value.
+3. Click **Authorize**, paste the token without the `Bearer` prefix, select **Authorize**, then **Close**. Swagger sends the authorization header for protected requests.
+4. Execute **GET /protected/profile** and **GET /protected/dashboard**. Both should return 200. Authorize with a token changed by one character to check that the profile returns 401.
+5. Restore the original token and run **POST /auth/logout**. This revokes the current session's refresh token. An issued access token can remain valid until it expires. Clear the saved token in Swagger using **Authorize → Logout**.
 
-## Verify persistence
+Missing or empty login fields return 400. Incorrect credentials, missing bearer headers, and invalid or expired access tokens return 401.
 
-Create a task in Swagger UI and note its ID. From the Assignment 3 folder, run:
-
-```powershell
-docker compose down
-docker compose up -d --wait
-curl.exe -i http://localhost:3000/tasks
-```
-
-Look for the same ID and title. The named volume `taskdata` keeps database files when containers are removed. Adding `-v` to `docker compose down` deletes that volume and its tasks.
-
-## Inspect PostgreSQL
-
-```powershell
-docker compose exec db psql -U postgres -d tasks -c "\dt"
-docker compose exec db psql -U postgres -d tasks -c "SELECT * FROM tasks ORDER BY id;"
-```
-
-The screenshot shows the three seed tasks and a fourth task created during the restart test. PostgreSQL displays true as `t` and false as `f`.
-
-![PostgreSQL tasks table with three seed rows and the Stage 4 restart test](PostgreSQL-screenshot.png)
+![Swagger UI showing a successful protected profile request with the token and user details redacted](swagger-authorized.png)

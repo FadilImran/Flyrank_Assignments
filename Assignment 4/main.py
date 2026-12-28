@@ -1,5 +1,6 @@
 import os
 from fastapi import FastAPI, Request, Response, status, Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -20,6 +21,9 @@ supabase_url = os.environ["SUPABASE_URL"]
 supabase_key = os.environ["SUPABASE_KEY"]
 
 connection, cursor = open_connection()
+
+bearer = HTTPBearer(auto_error=False, bearerFormat="JWT")
+
 initialize_database(connection=connection, cursor=cursor)
 
 def create_auth_client():
@@ -33,14 +37,13 @@ def create_auth_client():
 def auth_unavailable():
     return JSONResponse(status_code=503, content={"error": "Authentication service unavailable"})
 
-def require_user(request: Request):
-    auth_header = request.headers.get("Authorization", "")
-    parts = auth_header.split()
-
-    if len(parts) != 2 or parts[0].lower() != "bearer":
+def require_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    if credentials is None or len(credentials.credentials.split()) != 1:
         raise AuthApiError("Access token required", 401, None)
 
-    token = parts[1]
+    token = credentials.credentials
     client = create_auth_client()
 
     try:

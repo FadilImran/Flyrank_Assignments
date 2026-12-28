@@ -6,3 +6,4 @@ venv/
 tasks.db
 tasks.db-*
 .env
+swagger-screenshot.png
