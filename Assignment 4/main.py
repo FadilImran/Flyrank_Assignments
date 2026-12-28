@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, Request, Response, status
+from fastapi import FastAPI, Request, Response, status, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -19,6 +19,8 @@ load_dotenv()
 supabase_url = os.environ["SUPABASE_URL"]
 supabase_key = os.environ["SUPABASE_KEY"]
 
+connection, cursor = open_connection()
+initialize_database(connection=connection, cursor=cursor)
 
 def create_auth_client():
     # Each request gets its own session so users cannot share login state.
@@ -28,13 +30,27 @@ def create_auth_client():
         options=ClientOptions(auto_refresh_token=False, persist_session=False),
     )
 
-
-connection, cursor = open_connection()
-initialize_database(connection=connection, cursor=cursor)
-
 def auth_unavailable():
     return JSONResponse(status_code=503, content={"error": "Authentication service unavailable"})
 
+def require_user(request: Request):
+    auth_header = request.headers.get("Authorization", "")
+    parts = auth_header.split()
+
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise AuthApiError("Access token required", 401, None)
+
+    token = parts[1]
+    client = create_auth_client()
+
+    try:
+        result = client.auth.get_user(token)
+    except AuthApiError as exc:
+        if exc.status in (400, 401, 403):
+            raise AuthApiError("Invalid or expired token", 401, None) from exc
+        raise
+
+    return result.user, token, client
 
 @app.exception_handler(AuthRetryableError)
 async def auth_retry_error(request: Request, exc: AuthRetryableError):
@@ -51,6 +67,8 @@ async def validation_error(request: Request, exc: RequestValidationError):
 async def auth_error(request: Request, exc: AuthApiError):
     if exc.code == "invalid_credentials":
         return JSONResponse(status_code=401, content={"error": "Invalid login credentials"})
+    if exc.status == 401:
+        return JSONResponse(status_code=401, content={"error": exc.message})
     if exc.status == 429:
         return JSONResponse(status_code=429, content={"error": "Too many requests"})
     if exc.status >= 500:
@@ -121,35 +139,27 @@ def get_message(response: Response):
         "message": "Welcome stranger! This info is public."
     }
 
-@app.get("/protected/profile", description="Returns profile of user")
-def get_profile(request: Request):
-    auth_header = request.headers.get("Authorization", "")
-    parts = auth_header.split()
-
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return JSONResponse(
-            status_code=401,
-            content={"error": "Access token required"}
-        )
-
-    token = parts[1]
-
-    try:
-        result = create_auth_client().auth.get_user(token)
-    except AuthApiError as exc:
-        if exc.status in (400, 401, 403):
-            return JSONResponse(
-                status_code=401,
-                content={"error": "Invalid or expired token"},
-            )
-        raise
-
-    user = result.user
+@app.get("/protected/profile")
+def get_profile(auth=Depends(require_user)):
+    user, _, _ = auth
     return {
         "id": user.id,
         "email": user.email,
         "created_at": user.created_at,
     }
+
+
+@app.get("/protected/dashboard")
+def get_dashboard(auth=Depends(require_user)):
+    user, _, _ = auth
+    return {"message": f"Welcome, {user.email}!"}
+
+
+@app.post("/auth/logout", status_code=204)
+def log_out(auth=Depends(require_user)):
+    _, token, client = auth
+    client.auth.admin.sign_out(token, scope="local")
+    return Response(status_code=204)
     
 
 @app.get("/tasks", description="Lists all tasks.")
