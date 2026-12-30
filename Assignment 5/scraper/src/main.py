@@ -1,8 +1,11 @@
 """Entry point for the Books to Scrape scraper."""
 
+import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
+
 import requests
 from bs4 import BeautifulSoup
 
@@ -13,13 +16,11 @@ USER_AGENT = "FadilImran-FlyRank-A9/1.0 (+https://github.com/FadilImran/Flyrank_
 MAX_PAGES = 3
 
 
-def fetch_page(url, page_number):
-    cache_file = CACHE_DIR / f"catalogue-page-{page_number}.html"
-
+def fetch_page(url, cache_file):
     if cache_file.is_file():
         html = cache_file.read_bytes()
-        print(f"CACHE HIT - page {page_number} - {len(html)} bytes")
-        return html
+        print(f"CACHE HIT - {cache_file.name} - {len(html)} bytes")
+        return html, cache_file.stat().st_mtime
 
     time.sleep(0.5)
     response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=10)
@@ -27,18 +28,44 @@ def fetch_page(url, page_number):
     if response.status_code != 200:
         raise SystemExit(f"Failed to fetch {url} - HTTP {response.status_code}")
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
     cache_file.write_bytes(response.content)
-    print(f"FETCH - page {page_number} - {len(response.content)} bytes")
-    return response.content
+    print(f"FETCH - {cache_file.name} - {len(response.content)} bytes")
+    return response.content, cache_file.stat().st_mtime
+
+
+def extract_book(book_url, source_page):
+    slug = Path(urlparse(book_url).path).parent.name
+    cache_file = CACHE_DIR / "books" / f"{slug}.html"
+    html, saved_at = fetch_page(book_url, cache_file)
+    soup = BeautifulSoup(html, "html.parser")
+    product = soup.select_one("article.product_page .product_main")
+    description = soup.select_one("article.product_page #product_description + p")
+    rating_classes = product.select_one("p.star-rating")["class"]
+    rating = next(value for value in rating_classes if value != "star-rating")
+    fetched_at = datetime.fromtimestamp(saved_at, timezone.utc)
+
+    return {
+        "title": product.select_one("h1").get_text(strip=True),
+        "product_url": book_url,
+        "price_text": product.select_one(".price_color").get_text(strip=True),
+        "availability_text": product.select_one(".availability").get_text(" ", strip=True),
+        "rating_text": rating,
+        "description": description.get_text(strip=True) if description else None,
+        "source_page": source_page,
+        "fetched_at": fetched_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
 
 def main():
     page_url = START_URL
-    book_urls = []
+    books = {}
+    discovered = 0
     catalogue_pages = 0
 
     for page_number in range(1, MAX_PAGES + 1):
-        html = fetch_page(page_url, page_number)
+        cache_file = CACHE_DIR / f"catalogue-page-{page_number}.html"
+        html, _ = fetch_page(page_url, cache_file)
         soup = BeautifulSoup(html, "html.parser")
         catalogue_pages += 1
 
@@ -46,7 +73,8 @@ def main():
 
         for link in book_links:
             book_url = urljoin(page_url, link["href"])
-            book_urls.append(book_url)
+            discovered += 1
+            books.setdefault(book_url, page_url)
 
         if page_number == MAX_PAGES:
             break
@@ -58,13 +86,19 @@ def main():
 
         page_url = urljoin(page_url, next_link["href"])
 
-    unique_urls = list(dict.fromkeys(book_urls))
-
     print(
         f"catalogue_pages={catalogue_pages}, "
-        f"discovered={len(book_urls)}, "
-        f"unique_urls={len(unique_urls)}"
+        f"discovered={discovered}, "
+        f"unique_urls={len(books)}"
     )
+
+    records = []
+    for book_url, source_page in books.items():
+        records.append(extract_book(book_url, source_page))
+
+    if records:
+        print(json.dumps(records[0], indent=2, ensure_ascii=False))
+    print(f"detail_pages={len(records)}")
 
 
 if __name__ == "__main__":
