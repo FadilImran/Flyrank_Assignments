@@ -8,12 +8,41 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
+from pydantic import AwareDatetime, BaseModel, Field, HttpUrl, ValidationError, model_validator
 
 
 START_URL = "https://books.toscrape.com/catalogue/page-1.html"
-CACHE_DIR = Path(__file__).resolve().parents[1] / "cache"
+ROOT_DIR = Path(__file__).resolve().parents[1]
+CACHE_DIR = ROOT_DIR / "cache"
+OUTPUT_DIR = ROOT_DIR / "output"
 USER_AGENT = "FadilImran-FlyRank-A9/1.0 (+https://github.com/FadilImran/Flyrank_Assignments)"
 MAX_PAGES = 3
+
+
+class Book(BaseModel):
+    title: str = Field(min_length=1)
+    product_url: HttpUrl
+    price_text: str = Field(pattern=r"^£[0-9]+[.][0-9]{2}$")
+    price_gbp: float = Field(ge=0, allow_inf_nan=False)
+    availability_text: str = Field(min_length=1)
+    rating_text: str = Field(min_length=1)
+    description: str | None = None
+    source_page: HttpUrl
+    fetched_at: AwareDatetime
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_price(cls, data):
+        price = data.get("price_text")
+        if isinstance(price, str):
+            return {**data, "price_gbp": price.removeprefix("£")}
+        return data
+
+
+def save_json(filename, records):
+    path = OUTPUT_DIR / filename
+    content = json.dumps(records, indent=2, ensure_ascii=False, allow_nan=False)
+    path.write_text(content + "\n", encoding="utf-8")
 
 
 def fetch_page(url, cache_file):
@@ -93,12 +122,23 @@ def main():
     )
 
     records = []
+    errors = []
     for book_url, source_page in books.items():
-        records.append(extract_book(book_url, source_page))
+        raw = extract_book(book_url, source_page)
+        try:
+            book = Book.model_validate(raw)
+        except ValidationError as error:
+            errors.append({"record": raw, "reason": str(error)})
+            continue
+        records.append(book.model_dump(mode="json"))
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    save_json("books.json", records)
+    save_json("errors.json", errors)
 
     if records:
         print(json.dumps(records[0], indent=2, ensure_ascii=False))
-    print(f"detail_pages={len(records)}")
+    print(f"detail_pages={len(books)}, valid={len(records)}, errors={len(errors)}")
 
 
 if __name__ == "__main__":
