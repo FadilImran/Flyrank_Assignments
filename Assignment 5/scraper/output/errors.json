@@ -1,1 +1,6 @@
-[]
+[
+  {
+    "url": "https://books.toscrape.com/catalogue/stage-5-missing-book/index.html",
+    "reason": "HTTP 404 (simulated locally)"
+  }
+]
