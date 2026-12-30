@@ -89,6 +89,9 @@ def fetch_page(url, cache_file, report):
 def extract_book(book_url, source_page, report):
     slug = Path(urlparse(book_url).path).parent.name
     cache_file = CACHE_DIR / "books" / f"{slug}.html"
+    if len(slug) > 80 and not cache_file.is_file():
+        book_id = slug.rsplit("_", 1)[-1]
+        cache_file = CACHE_DIR / "books" / f"book-{book_id}.html"
     html, saved_at = fetch_page(book_url, cache_file, report)
     soup = BeautifulSoup(html, "html.parser")
     product = soup.select_one("article.product_page .product_main")
